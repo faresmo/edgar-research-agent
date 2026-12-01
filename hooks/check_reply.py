@@ -223,6 +223,64 @@ def carries(final, reply):
     return sum(1 for p in probes if p in r) >= 5
 
 
+def accepted_since(session, asked_at):
+    """The answers the plugin accepted for the current message, oldest first (one per ticket), as note_tool.py kept them."""
+    acc = hookstate.read("accepted.json", session)
+    out = [str(a.get("final_text") or "") for a in (acc.get("all") or [])
+           if isinstance(a, dict) and a.get("final_text") and (not asked_at or a.get("at", 0) >= asked_at - 5)]
+    return out
+
+
+def without(reply, finals):
+    """The reply with the plugin's answers taken out, and whether every one of them was found word for word."""
+    rest, whole = reply, True
+    for f in finals:
+        if f.strip() and f.strip() in rest:
+            rest = rest.replace(f.strip(), " ")
+        else:
+            whole = False
+    return rest, whole
+
+
+def delivered_several(data, reply, finals, asked_at, session):
+    """30 Nov 2026 (0.3.7, Opus in Cowork): one message with five questions. The reply held all five accepted answers, each
+    under a short heading, and was sent back because it did not OPEN with the last one; the customer saw everything twice.
+    With several answers accepted for one message, the reply must carry every one of them in full, begin with one of them
+    (a short heading is allowed), and add no figure of its own outside them except under the label line."""
+    flat = _plain(reply)
+    places = [flat.find(_plain(f)[:80]) if carries(f, reply) else -1 for f in finals]
+    missing = sum(1 for at in places if at < 0)
+    rest, _ = without(reply, finals)
+    extra = unchecked_figures(rest, "\n".join(finals), str(data.get("prompt") or ""))
+    before = flat[:min(at for at in places if at >= 0)] if missing < len(finals) else flat
+    problem = None
+    if missing:
+        problem = f"it leaves out {missing} of the {len(finals)} answers the plugin accepted for this message"
+    elif len(before) > 200 or CASH.search(before):
+        problem = "it does not begin with the answers the plugin accepted"
+    elif extra and not labelled(rest):
+        problem = "it adds figures of your own (" + ", ".join(extra[:5]) + ") without saying they are yours"
+    elif extra and not SOURCES_NAMED.search(rest[LABEL.search(rest).end():] if LABEL.search(rest) else rest):
+        problem = ("your own section gives figures (" + ", ".join(extra[:5]) + ") but names no source: end it with a line "
+                   "'Sources:' naming each page or document the figures came from")
+    if not problem:
+        return None
+    key = "f" + str(round(asked_at or 0))
+    count = hookstate.read("bypass_blocks.json", session)
+    n = count.get("n", 0) if count.get("key") == key else 0
+    if n >= BYPASS_BLOCKS:
+        return None
+    hookstate.write("bypass_blocks.json", {"key": key, "n": n + 1}, session)
+    print(json.dumps({"decision": "block", "reason": (
+        f"The EDGAR tools accepted {len(finals)} answers for this message, one for each question, but your reply is not in the "
+        "required form: " + problem + ". Reply again ONCE with every final_text the plugin returned, each verbatim and in full, "
+        "one after the other in the order of the questions; a one-line heading before each is allowed. Do not repeat any answer. "
+        "Then, only if you want to add something of your own, ONE separate section at the very end whose first line is exactly: "
+        + LABEL_LINE + " followed by the sources you used. Nothing of your own inside the plugin's answers, and no "
+        "recommendation to buy, sell or hold.")}))
+    return 1
+
+
 def delivered(data):
     """27 Nov (the user: "how do you ensure that the plugin answer comes first?"): when the plugin accepted an answer for this
     question, the reply must OPEN with it, and every figure outside it must come after the label line. The accepted text is
@@ -236,6 +294,9 @@ def delivered(data):
     final = str(acc.get("final_text") or "")
     if not final or (asked_at and acc.get("at", 0) < asked_at - 5):
         return None
+    several = accepted_since(session, asked_at)
+    if len(several) > 1:
+        return delivered_several(data, reply, several, asked_at, session)
     head = _plain(final)[:80]   # 28 Nov: compared without quotes, dashes and markdown, which an app may restyle
     flat = _plain(reply)
     at = flat.find(head)
@@ -278,6 +339,14 @@ def added_to_answer(data):
     reply = text_of(data.get("last_assistant_message")) or last_reply_from_transcript(data.get("transcript_path") or "")
     if not HEADER.search(reply):
         return None
+    # 30 Nov 2026: with several answers accepted for one message (a refusal for a company that does not file among them),
+    # the other answers' own figures were taken for figures added to the refusal. What the plugin returned is taken out
+    # first; when every answer is there word for word and no money figure remains outside the label line, nothing was added.
+    several = accepted_since(str(data.get("session_id") or ""), prompt_now(data)[1])
+    if len(several) > 1:
+        rest, whole = without(reply, several)
+        if whole and (not CASH.search(rest) or labelled(rest)):
+            return None  # nothing with money in it outside the plugin's answers, or only under the label line
     ends = list(CLOSING.finditer(reply))
     tail = reply[ends[-1].end():] if ends else ""
     body = reply[ends[-1].end():] if ends else reply

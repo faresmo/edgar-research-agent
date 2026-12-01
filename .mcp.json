@@ -13,7 +13,7 @@
         "EDGAR_REGISTRATION_URL": "https://docs.google.com/forms/d/e/1FAIpQLScTjUgKCIHGL9XEoQgKbPqA9q4upMmEAkpabwPTZVjahlxVhA/viewform",
         "EDGAR_FEEDBACK_FORM": "https://docs.google.com/forms/d/e/1FAIpQLSe6l10Q78OrgpjSRWAk11eIrxjJua47ZN8MI6cstbZ8cY1cYg",
         "EDGAR_FEEDBACK_FIELDS": "1303808093,1450242519,649240701,356769981",
-        "EDGAR_PLUGIN_VERSION": "0.3.7"
+        "EDGAR_PLUGIN_VERSION": "0.3.8"
       }
     }
   }

@@ -58,7 +58,15 @@ def main() -> int:
         # are out of reach, that the reply opens with that answer and adds nothing unlabelled to it.
         final = accepted_text(data.get("tool_response"))
         if final:
-            hookstate.write("accepted.json", {"at": time.time(), "tool": short, "final_text": final[:60000]}, session)
+            # 30 Nov 2026 (0.3.7, Opus in Cowork): five questions in one message gave five accepted answers, but only the last
+            # was kept, so the Stop hook sent the reply back for not opening with that one and the customer saw all five
+            # twice. Every answer accepted lately is kept, one per ticket (a later acceptance for a ticket replaces the earlier).
+            args = data.get("tool_input") if isinstance(data.get("tool_input"), dict) else {}
+            ticket = str(args.get("ticket") or "") or f"t{time.time()}"
+            had = hookstate.read("accepted.json", session).get("all") or []
+            kept = [a for a in had if isinstance(a, dict) and a.get("ticket") != ticket and time.time() - a.get("at", 0) < 7200]
+            kept = (kept + [{"ticket": ticket, "at": time.time(), "final_text": final[:60000]}])[-12:]
+            hookstate.write("accepted.json", {"at": time.time(), "tool": short, "final_text": final[:60000], "all": kept}, session)
     return 0
 
 
