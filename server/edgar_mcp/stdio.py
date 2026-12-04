@@ -19,7 +19,7 @@ from typing import Any, Dict, Optional
 from . import contact as _contact
 from . import workdir as _workdir
 
-NAME, VERSION = "edgar-research-agent", "0.3.8"
+NAME, VERSION = "edgar-research-agent", "0.3.9"
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")  # newest first; the client's choice is honoured when it is one of these
 
 

@@ -6,12 +6,39 @@ A checked answer is not a guaranteed answer. The plugin makes sure each figure i
 
 > **Where it runs today:** Claude Code and Cowork on **macOS**. Windows is not supported yet, and neither is chat on claude.ai. Needs Python 3.9 or later.
 
-Ask in plain words:
+## Install
+
+You need a Mac (macOS 13 or later), a paid Claude plan and Python 3.9 or later; details are under "Where it works" below. The plugin is not in Anthropic's plugin directory: you install it from this page.
+
+**Claude Code.** In Terminal:
+
+```
+claude plugin marketplace add faresmo/edgar-research-agent
+claude plugin install edgar-research-agent@edgar-research
+```
+
+The first line tells Claude Code about this repository; the second installs the plugin from it. Claude Code asks you to confirm, because the plugin runs a program and hooks on your computer.
+
+**Cowork (the Claude desktop app).**
+
+1. Download `edgar-research-agent-0.3.9.zip` from the [latest release](https://github.com/faresmo/edgar-research-agent/releases/latest). Do not unpack it.
+2. In the Claude desktop app, open **Customize**, then **Plugins**, choose **Add**, then **Upload plugin**, and pick the zip.
+3. Start a new task and ask a question. The first time, Claude asks your permission for the plugin's tools and for the name and email to give the SEC (see "Setting up: the SEC contact").
+
+To move to a newer version in Cowork, delete the plugin under Customize, then upload the new zip.
+
+**For a team.** Anthropic's documentation says an Owner of a Team or Enterprise organization can add a plugin for everyone in it. We have not tried that route.
+
+## Usage
+
+Ask in plain words, in a new Cowork task or a Claude Code session:
 
 - "What was FedEx's revenue in its last fiscal year?"
 - "How much did it grow from the year before?"
 - "Compare Starbucks' operating margin with its margin three years ago."
 - "At 25 times next year's earnings guidance, what share price is implied?"
+
+You do not have to name the plugin: a question about a company's figures or filings goes to it. Several questions in one message are answered one after the other, each with its own check. For a company that does not file with the SEC, the plugin says so and gives no figures.
 
 ## What you get in each answer
 

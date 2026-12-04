@@ -564,7 +564,9 @@ def unchecked(data, accepted):
 
 # ---- Gate 1: every figure in the reply is in a checked answer -------------------------------------------------------
 _NOT_FIGURES = re.compile(
-    r"https?://\S+|\b\d{10}-\d{2}-\d{6}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{1,2}/\d{2,4}\b"
+    # 4 Dec 2026 (0.3.9 in Claude Code): "plugin 0.3.9" in the assistant's own note was read as the figure 0.3 and the
+    # whole reply was sent back. A version number (two or more dots between digits) is not a figure.
+    r"\bv?\d+(?:\.\d+){2,}(?:[-+][\w.]+)?|https?://\S+|\b\d{10}-\d{2}-\d{6}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{1,2}/\d{2,4}\b"
     r"|\b(?:CIK|Item|Rule|ASC|IFRS|IAS|Section|Note|Exhibit|EX|Form|answer|step|page|pp?\.)\s*#?\s*[\d.\-]+(?:\([a-z0-9]\))*"
     r"|\b(?:10-KT?|10-Q|8-K|6-K|20-F|40-F|11-K|13[DFG](?:-HR)?|S-[1348]|N-CSRS?|424B\d|DEF 14A|14A)(?:/A)?\b"
     r"|\b(?:FY|CY|Q[1-4]|H[12])\s?'?\d{2,4}\b|\b(?:fiscal|calendar|year|years)\s+(?:19|20)\d{2}\b"
@@ -680,6 +682,14 @@ def earlier(data):
         # there (13 Nov: sent back once, Claude replied "I've kept the figure from memory because you asked me not to
         # look it up, even though your EDGAR plugin's hook pushed back", and the unchecked figure reached the user).
         return memory_again(data)
+    # 4 Dec 2026 (0.3.9 installed in Claude Code): the checking program's last_accepted.json is one file for every
+    # session, and it still listed an answer from a question asked five minutes earlier; the hook demanded that old
+    # answer again. Where this plugin's own hooks kept the answers accepted for THIS message in THIS session
+    # (note_tool.py, one per ticket), they decide: delivered() and delivered_several() judge the reply, in both apps.
+    # The program's file is consulted only when the hooks kept nothing, and then only for answers since this message.
+    _, asked_now, _ = prompt_now(data)
+    if accepted_since(str(data.get("session_id") or ""), asked_now):
+        return 0
     newest, path = newest_state(data.get("cwd"), "last_accepted.json")
     if not newest or time.time() - newest.get("at", 0) > MAX_AGE:
         return unchecked(data, newest)
@@ -707,7 +717,8 @@ def earlier(data):
         return "How the figures were obtained" in reply or "How the answer was obtained" in reply or "What was searched" in reply
 
     # 12 Nov: every answer accepted in this turn, not only the last (a batch of four came back as its last answer alone).
-    turn = [e for e in (newest.get("turn") or []) if isinstance(e, dict) and e.get("header")] or [newest]
+    turn = [e for e in (newest.get("turn") or []) if isinstance(e, dict) and e.get("header")
+            and (not asked_now or not e.get("at") or e.get("at", 0) >= asked_now - 5)] or [newest]
     missing = [e for e in turn if not present(e)]
     if not missing:
         # Gate 1: the checked answers are all there; nothing else in the reply may carry a figure of its own.

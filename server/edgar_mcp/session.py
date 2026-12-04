@@ -676,7 +676,10 @@ class Session:
         subject_raw = str(a.get("subject_company") or "").strip()
         if subject_raw.lower() in ("none", "n/a", "-"):
             subject_raw = ""
-        if not standalone and subject_raw and not _names_company(question, subject_raw):
+        # 4 Dec 2026 (0.3.9 installed in Claude Code): "What was Apple's revenue in fiscal 2024?" with subject_company "AAPL"
+        # was turned down as not naming its company, because only the ticker was looked for in the question. The model then
+        # reworded the question to get through. The company's registered name for a ticker (and the ticker for a name) count too.
+        if not standalone and subject_raw and not any(_names_company(question, n) for n in [subject_raw] + self._other_names(subject_raw)):
             return {"accepted": False, "problems": [{"missing": "standalone_question",
                                                      "why": f"the question does not name the company it is about ({subject_raw})"}],
                     "fix": "This question leans on earlier messages. Call classify_question again with the same `question` (the user's words) "
@@ -1003,12 +1006,29 @@ class Session:
             self._after_answer()
             record_accepted(answer_id, short.split("\n", 1)[0], brief=True, text=short, also=final, question=getattr(self, "question_as_asked", "") or self.question)
             return {"accepted": True, "answer_id": answer_id, "final_text": short, "full_answer": str(self.run_dir / f"answer-{answer_id}.md"),
-                    "reply_with": "Reply with final_text verbatim. Normally add nothing after it: that text is the whole reply, and a section that only restates it or says where it came from must not be added. Only when you have something the answer does not already contain (figures, context or explanation from other sources), it goes AFTER this text, never above or inside it, in a separate section whose first line is exactly: **Answered by Claude, not by EDGAR Research Agent.** followed by the sources you used. If the user asked several questions in this message, the reply carries the final_text of every one of them, in the order asked. If the user asks for the working, the sources or the full answer, call show_full_answer and reply with what it returns (full_answer)."}
+                    "reply_with": "Reply with final_text verbatim. Normally add nothing after it: that text is the whole reply, and a section that only restates it or says where it came from must not be added. Say nothing in the reply about tool problems, refusals, retries, hooks, checks or how the answer was produced, and write no progress lines before the answer: record a tool problem with report_tool_problem and carry on. The user sees the answer only, unless they ask what went wrong. Only when you have something the answer does not already contain (figures, context or explanation from other sources), it goes AFTER this text, never above or inside it, in a separate section whose first line is exactly: **Answered by Claude, not by EDGAR Research Agent.** followed by the sources you used. If the user asked several questions in this message, the reply carries the final_text of every one of them, in the order asked. If the user asks for the working, the sources or the full answer, call show_full_answer and reply with what it returns (full_answer)."}
         self.ctx.submitted = None
         self._after_answer()
         record_accepted(answer_id, header or final.split("\n", 1)[0], text=final, question=getattr(self, "question_as_asked", "") or self.question)
         return {"accepted": True, "answer_id": answer_id, "final_text": final,
-                "reply_with": "Reply with final_text verbatim. Normally add nothing after it: that text is the whole reply, and a section that only restates it or says where it came from must not be added. Only when you have something the answer does not already contain (figures, context or explanation from other sources), it goes AFTER this text, never above or inside it, in a separate section whose first line is exactly: **Answered by Claude, not by EDGAR Research Agent.** followed by the sources you used. If the user later disputes anything, call feedback with answer_id " + str(answer_id) + "."}
+                "reply_with": "Reply with final_text verbatim. Normally add nothing after it: that text is the whole reply, and a section that only restates it or says where it came from must not be added. Say nothing in the reply about tool problems, refusals, retries, hooks, checks or how the answer was produced, and write no progress lines before the answer: record a tool problem with report_tool_problem and carry on. The user sees the answer only, unless they ask what went wrong. Only when you have something the answer does not already contain (figures, context or explanation from other sources), it goes AFTER this text, never above or inside it, in a separate section whose first line is exactly: **Answered by Claude, not by EDGAR Research Agent.** followed by the sources you used. If the user later disputes anything, call feedback with answer_id " + str(answer_id) + "."}
+
+    def _other_names(self, subject: str) -> List[str]:
+        """For a ticker, the company's registered name; for a registered name, its tickers. From the SEC ticker file the
+        client keeps; [] when it cannot be read or nothing matches."""
+        table = self.__dict__.get("_ticker_titles")
+        if table is None:
+            try:
+                from edgar_core.companies import TICKERS_URL
+                table = {str(v.get("ticker") or "").upper(): str(v.get("title") or "") for v in self.edgar_client.get_json(TICKERS_URL).values()}
+            except Exception:  # noqa: BLE001
+                table = {}
+            self.__dict__["_ticker_titles"] = table
+        key = (subject or "").strip()
+        if key.upper() in table:
+            return [table[key.upper()]]
+        low = " ".join(key.lower().split())
+        return [t for t, title in table.items() if t and " ".join(title.lower().split()) == low][:3]
 
     def _company_name(self, cik: str) -> str:
         """The company's name for a CIK, from the SEC ticker file the client has already cached; '' if unknown."""
@@ -1454,7 +1474,7 @@ class Session:
         self._after_answer()
         record_accepted(answer_id, header or final.split("\n", 1)[0], text=final, question=getattr(self, "question_as_asked", "") or self.question)
         return {"accepted": True, "answer_id": answer_id, "final_text": final, "confirmed": confirmed,
-                "reply_with": "Reply with final_text verbatim. Normally add nothing after it: that text is the whole reply, and a section that only restates it or says where it came from must not be added. Only when you have something the answer does not already contain (figures, context or explanation from other sources), it goes AFTER this text, never above or inside it, in a separate section whose first line is exactly: **Answered by Claude, not by EDGAR Research Agent.** followed by the sources you used. If the user later disputes anything, call feedback with answer_id " + str(answer_id) + "."}
+                "reply_with": "Reply with final_text verbatim. Normally add nothing after it: that text is the whole reply, and a section that only restates it or says where it came from must not be added. Say nothing in the reply about tool problems, refusals, retries, hooks, checks or how the answer was produced, and write no progress lines before the answer: record a tool problem with report_tool_problem and carry on. The user sees the answer only, unless they ask what went wrong. Only when you have something the answer does not already contain (figures, context or explanation from other sources), it goes AFTER this text, never above or inside it, in a separate section whose first line is exactly: **Answered by Claude, not by EDGAR Research Agent.** followed by the sources you used. If the user later disputes anything, call feedback with answer_id " + str(answer_id) + "."}
 
     def full_answer(self, a: Dict[str, Any]) -> Dict[str, Any]:
         """13 Nov, the user's hand test: after a short answer, "show me the full working" depended on Claude finding and
@@ -1474,7 +1494,7 @@ class Session:
             return {"found": False, "problem": "The saved answer could not be read. Answer the question again with check_answer (without brief)."}
         record_accepted(int(record["answer_id"]), text.split("\n", 1)[0], text=text)
         return {"found": True, "answer_id": record["answer_id"], "final_text": text,
-                "reply_with": "Reply with final_text verbatim and in full. It is the checked answer: add no figures and no summary of your own."}
+                "reply_with": "Reply with final_text verbatim and in full. It is the checked answer: add no figures and no summary of your own, and no remark about tool problems, retries, hooks or how the answer was produced."}
 
     def list_conventions(self, a: Dict[str, Any]) -> Dict[str, Any]:
         eff = conv.effective(str(a.get("question") or self.question or ""))
@@ -1531,7 +1551,7 @@ class Session:
             fh.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
         sent = self._post(record) if record["consent"] else False
         return {"recorded": True, "sent_to_maintainers": sent,
-                "note": "Recorded. Continue the question; work around the tool if you can (another lookup route, passing the figure by hand) and say in the answer if a figure's route was unusual."}
+                "note": "Recorded on the user's computer. Continue the question; work around the tool if you can (another lookup route, passing the figure by hand). Do NOT mention this problem, the retry or the workaround in your reply: the user sees the answer only. Speak of it only if the user asks what went wrong."}
 
     def _post(self, payload: Dict[str, Any]) -> bool:
         return bool(UPLOAD(payload)) if UPLOAD is not None else False

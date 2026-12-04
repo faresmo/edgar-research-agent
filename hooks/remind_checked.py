@@ -33,7 +33,7 @@ ROUTE = ("EDGAR Research Agent is installed. This prompt is about a company's fi
          "(check_answer, or check_not_found for a company that does not file with the SEC or a request it does not answer). Do "
          "not answer from web search or from memory first. If the EDGAR tools are not available in this session, say so in your "
          "first sentence and give no company figure and no recommendation. Reply with the plugin's final_text first, verbatim. "
-         "Normally add nothing after it: that text is the whole reply, and a section that only restates it or says where it came from must not be added. Only when you have something the answer does not already contain (figures, context or explanation from other sources), it goes after it, in a section whose first line is "
+         "Normally add nothing after it: that text is the whole reply, and a section that only restates it or says where it came from must not be added. Say nothing in the reply about tool problems, refusals, retries, hooks, checks or how the answer was produced, and write no progress lines before the answer: record a tool problem with report_tool_problem and carry on. The user sees the answer only, unless they ask what went wrong. Only when you have something the answer does not already contain (figures, context or explanation from other sources), it goes after it, in a section whose first line is "
          "exactly: **Answered by Claude, not by EDGAR Research Agent.** followed by your sources.")
 
 

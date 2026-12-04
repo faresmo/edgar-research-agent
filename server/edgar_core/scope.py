@@ -72,6 +72,15 @@ def check(company: str, as_of: Optional[str] = None, client: Optional[EdgarClien
     # 29 Nov 2026: "Lancaster Colony Corp (CIK 57515)" was not taken as a company number, so a wrong verdict on the name
     # could only be overruled by sending the number alone. A number marked CIK anywhere in the text now settles it.
     as_cik = re.fullmatch(r"(?:CIK\s*#?\s*)?0*(\d{1,10})", q, re.I) or re.search(r"\bCIK\s*[#:]?\s*0*(\d{1,10})\b", q, re.I)
+    # 4 Dec 2026 (0.3.9 installed in Claude Code): "Apple Inc. (AAPL)" came back OUT OF SCOPE, "no SEC filer matching",
+    # because the name with its ticker in brackets was looked up as one name. The name is tried first, then the ticker.
+    with_ticker = None if as_cik else re.fullmatch(r"(.+?)\s*[(\[]\s*(?:[A-Za-z ]{2,14}:\s*)?([A-Za-z][A-Za-z.\-]{0,5})\s*[)\]]", q)
+    if with_ticker:
+        by_name = check(with_ticker.group(1), as_of=as_of, client=client)
+        if by_name.get("in_scope"):
+            return by_name
+        by_ticker = check(with_ticker.group(2).upper(), as_of=as_of, client=client)
+        return by_ticker if by_ticker.get("in_scope") else by_name
     if as_cik:
         # A company number settles it directly, with no name matching: this is how a wrong verdict on a name is appealed.
         cik = as_cik.group(1).zfill(10)
